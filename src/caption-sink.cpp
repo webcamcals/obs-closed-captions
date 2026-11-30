@@ -600,18 +600,25 @@ void CaptionSink::PublishLocked(bool force)
 {
 	Cea608Decoder *dec = ActiveDecoder();
 	std::string text = (settings.enabled && dec) ? dec->DisplayedText() : std::string();
+	bool italic = settings.italics && !text.empty() && dec->DisplayedAllItalic();
 
-	if (!force && haveLastText && text == lastText)
+	if (!force && haveLastText && text == lastText && italic == lastItalic)
 		return;
 
 	lastText = text;
+	lastItalic = italic;
 	haveLastText = true;
 
 	std::string file = settings.appendToFile ? std::string() : settings.filePath;
 	if (file.empty() && settings.textSource.empty())
 		return;
 
-	QueueJob({text, file, settings.textSource, nullptr});
+	Job job;
+	job.text = text;
+	job.filePath = file;
+	job.textSource = settings.textSource;
+	job.italic = italic;
+	QueueJob(std::move(job));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -669,7 +676,7 @@ void CaptionSink::WorkerLoop()
 			if (!job.filePath.empty())
 				WriteCaptionFile(job.filePath, job.text);
 			if (!job.textSource.empty())
-				UpdateTextSource(job.textSource, job.text);
+				UpdateTextSource(job.textSource, job.text, job.italic);
 		}
 	}
 }
@@ -778,7 +785,11 @@ void CaptionSink::WriteDump(const std::string &path, const std::vector<unsigned 
 	     ok ? "saved" : "FAILED to save", (unsigned)(data.size() / 1024), path.c_str());
 }
 
-void CaptionSink::UpdateTextSource(const std::string &name, const std::string &text)
+/* Set in the text source's own settings while its font is italic because of
+ * us, so we only ever undo our own change - even after OBS restarts. */
+#define ITALIC_MARKER "closed_captions_set_italic"
+
+void CaptionSink::UpdateTextSource(const std::string &name, const std::string &text, bool italic)
 {
 	obs_source_t *target = obs_get_source_by_name(name.c_str());
 	if (!target)
@@ -786,6 +797,39 @@ void CaptionSink::UpdateTextSource(const std::string &name, const std::string &t
 
 	obs_data_t *data = obs_data_create();
 	obs_data_set_string(data, "text", text.c_str());
+
+	/* Both OBS text sources keep italic as a flag in their "font"
+	 * settings.  Switch it only when the caption calls for it and the
+	 * user's own font isn't italic already, and switch it back only if we
+	 * were the ones who set it.  Done in the same update as the text so
+	 * both change together. */
+	obs_data_t *current = obs_source_get_settings(target);
+	obs_data_t *font = current ? obs_data_get_obj(current, "font") : nullptr;
+	if (font) {
+		long long flags = obs_data_get_int(font, "flags");
+		bool fontItalic = (flags & OBS_FONT_ITALIC) != 0;
+		bool weSetIt = obs_data_get_bool(current, ITALIC_MARKER);
+		long long newFlags = flags;
+
+		if (italic && !fontItalic) {
+			newFlags = flags | OBS_FONT_ITALIC;
+			obs_data_set_bool(data, ITALIC_MARKER, true);
+		} else if (!italic && weSetIt) {
+			newFlags = flags & ~(long long)OBS_FONT_ITALIC;
+			obs_data_set_bool(data, ITALIC_MARKER, false);
+		}
+
+		if (newFlags != flags) {
+			obs_data_t *newFont = obs_data_create();
+			obs_data_apply(newFont, font);
+			obs_data_set_int(newFont, "flags", newFlags);
+			obs_data_set_obj(data, "font", newFont);
+			obs_data_release(newFont);
+		}
+		obs_data_release(font);
+	}
+	obs_data_release(current);
+
 	obs_source_update(target, data);
 	obs_data_release(data);
 	obs_source_release(target);

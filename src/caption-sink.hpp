@@ -40,6 +40,7 @@ struct CaptionSettings {
 	std::string filePath;
 	bool appendToFile = false; /* transcript mode: add finished lines to the end */
 	std::string textSource;
+	bool italics = true; /* switch the text source to italic for all-italic captions */
 	int clearSeconds = 16;
 	bool logRaw = false;
 	std::string dumpPath; /* where to save a raw VBI sample when logRaw is on */
@@ -118,6 +119,7 @@ private:
 	void DumpSampleLocked(const unsigned char *data, size_t size, long long startTime, bool hasTime);
 
 	std::string lastText;
+	bool lastItalic = false;
 	bool haveLastText = false;
 	std::vector<std::string> finishedScratch;
 
@@ -157,6 +159,7 @@ private:
 		std::string textSource;
 		std::shared_ptr<std::vector<unsigned char>> dumpData;
 		bool append = false;
+		bool italic = false;
 	};
 
 	std::mutex jobMutex;
@@ -170,5 +173,5 @@ private:
 	void WriteCaptionFile(const std::string &path, const std::string &text);
 	void AppendToFile(const std::string &path, const std::string &text);
 	void WriteDump(const std::string &path, const std::vector<unsigned char> &data);
-	static void UpdateTextSource(const std::string &name, const std::string &text);
+	static void UpdateTextSource(const std::string &name, const std::string &text, bool italic);
 };

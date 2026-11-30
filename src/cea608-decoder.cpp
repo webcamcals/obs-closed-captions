@@ -138,6 +138,7 @@ void Cea608Decoder::Reset()
 	baseRow = ROWS - 1;
 	row = ROWS - 1;
 	col = 0;
+	italic = false;
 	havePrevControl = false;
 	finished.clear();
 }
@@ -151,9 +152,25 @@ bool Cea608Decoder::DisplayedIsEmpty() const
 {
 	for (int r = 0; r < ROWS; r++)
 		for (int c = 0; c < COLS; c++)
-			if ((*displayed)[r][c] && (*displayed)[r][c] != 0x20)
+			if (((*displayed)[r][c] & CHAR_MASK) > 0x20)
 				return false;
 	return true;
+}
+
+bool Cea608Decoder::DisplayedAllItalic() const
+{
+	bool any = false;
+	for (int r = 0; r < ROWS; r++) {
+		for (int c = 0; c < COLS; c++) {
+			char32_t cell = (*displayed)[r][c];
+			if ((cell & CHAR_MASK) <= 0x20)
+				continue; /* spaces don't count either way */
+			if (!(cell & ITALIC_FLAG))
+				return false;
+			any = true;
+		}
+	}
+	return any;
 }
 
 std::string Cea608Decoder::RowText(const Memory &mem, int r)
@@ -161,8 +178,8 @@ std::string Cea608Decoder::RowText(const Memory &mem, int r)
 	std::string out;
 	int first = -1, last = -1;
 	for (int c = 0; c < COLS; c++) {
-		char32_t ch = mem[r][c];
-		if (ch && ch != 0x20) {
+		char32_t ch = mem[r][c] & CHAR_MASK;
+		if (ch > 0x20) {
 			if (first < 0)
 				first = c;
 			last = c;
@@ -170,7 +187,7 @@ std::string Cea608Decoder::RowText(const Memory &mem, int r)
 	}
 
 	for (int c = first; first >= 0 && c <= last; c++) {
-		char32_t ch = mem[r][c];
+		char32_t ch = mem[r][c] & CHAR_MASK;
 		AppendUtf8(out, ch ? ch : 0x20);
 	}
 	return out;
@@ -219,7 +236,7 @@ void Cea608Decoder::PutChar(char32_t ch)
 		return;
 
 	Memory &mem = Target();
-	mem[row][col] = ch;
+	mem[row][col] = italic ? (ch | ITALIC_FLAG) : ch;
 	if (col < COLS - 1)
 		col++;
 }
@@ -279,6 +296,7 @@ void Cea608Decoder::CarriageReturn()
 
 	row = baseRow;
 	col = 0;
+	italic = false; /* styles end with the row */
 }
 
 void Cea608Decoder::MoveRollUpWindow(int newBase)
@@ -318,6 +336,10 @@ void Cea608Decoder::HandlePAC(uint8_t c1, uint8_t c2)
 
 	uint8_t attr = c2 & 0x1F;
 	int indent = (attr >= 0x10) ? ((attr >> 1) & 0x07) * 4 : 0;
+
+	/* style PACs: (attr >> 1) is a color, or 7 = white italics.
+	 * Indent PACs always start in plain white. */
+	italic = (attr < 0x10) && ((attr >> 1) & 0x07) == 7;
 
 	if (mode == Mode::RollUp) {
 		MoveRollUpWindow(r);
@@ -409,7 +431,9 @@ void Cea608Decoder::HandleControl(uint8_t c1, uint8_t c2)
 
 	case 0x11:
 		if (c2 >= 0x20 && c2 <= 0x2F) {
-			/* mid-row style code: shown as a space */
+			/* mid-row style code: shown as a space.  (c2 >> 1)
+			 * is a color, or 7 = italics; colors end italics. */
+			italic = ((c2 >> 1) & 0x07) == 7;
 			PutChar(0x20);
 		} else if (c2 >= 0x30 && c2 <= 0x3F) {
 			PutChar(specialChars[c2 - 0x30]);

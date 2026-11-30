@@ -49,6 +49,10 @@ public:
 
 	bool DisplayedIsEmpty() const;
 
+	/* True when something is displayed and every visible character on
+	 * screen is in italics. */
+	bool DisplayedAllItalic() const;
+
 	/* Caption lines that have "finished" since the last call, in order:
 	 * pop-on captions when they appear, roll-up lines when they scroll up,
 	 * paint-on text when it's erased.  For building a transcript. */
@@ -64,7 +68,11 @@ private:
 
 	enum class Mode { None, PopOn, RollUp, PaintOn, Text };
 
+	/* Each cell holds a character, with ITALIC_FLAG added when it was
+	 * written in italics.  0 = empty cell. */
 	typedef char32_t Memory[ROWS][COLS];
+	static constexpr char32_t ITALIC_FLAG = 0x80000000;
+	static constexpr char32_t CHAR_MASK = 0x7FFFFFFF;
 
 	Memory memA;
 	Memory memB;
@@ -79,6 +87,7 @@ private:
 	int baseRow = ROWS - 1;
 	int row = ROWS - 1;
 	int col = 0;
+	bool italic = false; /* style for characters written from now on */
 
 	std::vector<std::string> finished;
 

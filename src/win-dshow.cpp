@@ -69,6 +69,7 @@ using namespace DShow;
 #define CC_FILE_MODE      "cc_file_mode"
 #define CC_FILE_ENABLE    "cc_file_enable"
 #define CC_TEXT_SOURCE    "cc_text_source"
+#define CC_ITALICS        "cc_italics"
 #define CC_CLEAR_SECONDS  "cc_clear_seconds"
 #define CC_LOG_RAW        "cc_log_raw"
 
@@ -101,6 +102,7 @@ using namespace DShow;
 #define TEXT_CC_FILE_MODE   obs_module_text("Captions.FileMode")
 #define TEXT_CC_TEXT_SOURCE obs_module_text("Captions.TextSource")
 #define TEXT_CC_NONE        obs_module_text("Captions.TextSource.None")
+#define TEXT_CC_ITALICS     obs_module_text("Captions.Italics")
 #define TEXT_CC_CLEAR       obs_module_text("Captions.ClearSeconds")
 #define TEXT_CC_LOG_RAW     obs_module_text("Captions.LogRaw")
 #define TEXT_AUDIO_MODE     obs_module_text("AudioOutputMode")
@@ -1123,6 +1125,7 @@ void DShowInput::ConfigureCaptions(obs_data_t *settings)
 		cc.filePath = obs_data_get_string(settings, CC_FILE);
 	cc.appendToFile = obs_data_get_int(settings, CC_FILE_MODE) == 1;
 	cc.textSource = obs_data_get_string(settings, CC_TEXT_SOURCE);
+	cc.italics = obs_data_get_bool(settings, CC_ITALICS);
 	cc.clearSeconds = (int)obs_data_get_int(settings, CC_CLEAR_SECONDS);
 	cc.logRaw = obs_data_get_bool(settings, CC_LOG_RAW);
 	cc.input = (CaptionInput)obs_data_get_int(settings, CC_INPUT);
@@ -1212,6 +1215,7 @@ static void GetDShowDefaults(obs_data_t *settings)
 	obs_data_set_default_bool(settings, CC_FILE_ENABLE, false);
 	obs_data_set_default_int(settings, CC_INPUT, (int)CaptionInput::Vbi);
 	obs_data_set_default_string(settings, CC_TEXT_SOURCE, "");
+	obs_data_set_default_bool(settings, CC_ITALICS, true);
 	obs_data_set_default_int(settings, CC_CLEAR_SECONDS, 16);
 	obs_data_set_default_bool(settings, CC_LOG_RAW, false);
 
@@ -2016,6 +2020,9 @@ static obs_properties_t *GetDShowProperties(void *obj)
 		},
 		p);
 	obs_property_set_long_description(p, obs_module_text("Captions.TextSource.ToolTip"));
+
+	p = obs_properties_add_bool(ccGroup, CC_ITALICS, TEXT_CC_ITALICS);
+	obs_property_set_long_description(p, obs_module_text("Captions.Italics.ToolTip"));
 
 	p = obs_properties_add_int(ccGroup, CC_CLEAR_SECONDS, TEXT_CC_CLEAR, 0, 600, 1);
 	obs_property_int_set_suffix(p, " s");
